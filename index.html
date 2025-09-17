@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<!-- Chosen Palette: Cool Gray -->
+<!-- 
+Application Structure Plan: 
+Aplikasi ini dirancang sebagai SPA (Single Page Application) dengan sistem tab untuk memisahkan fungsi-fungsi utama, meniru alur kerja akuntansi yang logis.
+1.  **Tab Jurnal Umum:** Halaman utama untuk input data. Format input diubah menjadi satu baris per transaksi sederhana, dengan kolom terpisah untuk "Akun Debit" dan "Akun Kredit" serta satu kolom "Jumlah". Logika penyimpanan diperbarui: saat tombol "Simpan" diklik, semua baris yang diinput akan diberi 'No. Bukti' yang sama, sehingga digabungkan menjadi satu grup transaksi.
+2.  **Tab Buku Besar:** Tidak ada perubahan pada logika tab ini. Karena data tetap disimpan sebagai jurnal umum standar, Buku Besar akan berfungsi seperti sebelumnya, menampilkan riwayat transaksi per akun.
+3.  **Tab Laporan Laba Rugi:** Tidak ada perubahan pada logika tab ini. Laporan akan tetap akurat karena dihitung dari data jurnal umum standar yang telah diolah dari input pengguna.
+4.  **Tab Pengaturan:** Tetap berfungsi untuk mengelola daftar akun dan kelompok. **Bagian "Manajemen Data" diperbarui dengan fungsi unduh PDF yang lebih canggih, kini menyertakan diagram laba rugi, diagram komposisi beban dengan legenda warna dan rincian nominal, dan tabel jurnal yang lebih rapi.** **NEW: Sistem penyimpanan diubah menjadi per bulan. Pengguna dapat menyimpan, memuat, dan mereset data untuk bulan tertentu.**
+Struktur ini memberikan kemudahan di bagian depan (input sederhana) sambil mempertahankan kekuatan dan kebenaran akuntansi di bagian belakang, dan kini dilengkapi kemampuan ekspor data yang superior serta manajemen data per periode.
+-->
+<!-- 
+Visualization & Content Choices: 
+-   **Entri Transaksi (Input Data):** Goal: Memasukkan data transaksi secara cepat dan intuitif. Method: Tabel HTML interaktif dengan kolom "Akun Debit", "Akun Kredit", dan "Jumlah". Interaction: Menambah baris dinamis, dropdown untuk pemilihan akun. Justification: Format ini lebih cepat untuk transaksi sederhana dan mengurangi kemungkinan kesalahan ketidakseimbangan. Library: Vanilla JS.
+-   **Logika Penyimpanan (Adapter):** Goal: Menerjemahkan input sederhana ke jurnal umum standar dan menggabungkan beberapa baris input menjadi satu transaksi. Method: Fungsi `saveJurnals` di JS sekarang akan membuat satu `noBukti` unik untuk seluruh batch penyimpanan, lalu menerapkannya ke semua baris yang diinput pada saat itu. Justification: Ini memenuhi permintaan pengguna untuk membuat transaksi majemuk dari beberapa input baris sederhana.
+-   **Download PDF (Enhanced):** Goal: Memberikan laporan PDF yang komprehensif dan visual. Method: Tombol "Download PDF" memicu fungsi `generatePDF`. **NEW:** Fungsi ini sekarang membuat diagram garis laba/rugi bulanan DAN diagram lingkaran komposisi beban menggunakan Chart.js pada canvas tersembunyi, mengubahnya menjadi gambar, dan menyisipkannya ke dalam PDF. **NEW:** Di bawah diagram komposisi beban, ditambahkan legenda manual yang merinci setiap kategori beban dan warnanya. Tabel rincian beban sekarang berada di bawah legenda. **NEW:** Styling tabel di jspdf-autotable ditingkatkan dengan `headStyles`, `alternateRowStyles`, dan `columnStyles` untuk kejelasan visual. **NEW: Menambahkan ringkasan Laba Rugi di PDF.** **NEW: Mengubah format tabel jurnal di PDF sesuai permintaan dengan indentasi pada akun kredit.** Justification: Menambahkan diagram dengan legenda terpisah memberikan wawasan visual yang lebih bersih, dan tabel yang lebih rapi meningkatkan profesionalisme laporan. Library: jsPDF, jspdf-autotable, Chart.js.
+-   **Laporan & Analisis (Tampilan Data):** Goal: Menyajikan data keuangan yang akurat. Method: Semua laporan (Daftar Jurnal, Buku Besar, Laba Rugi, Analisis AI) tetap menggunakan sumber data `state.jurnals` yang konsisten. **NEW: Tampilan Daftar Jurnal diperbarui untuk menampilkan keterangan di bawah setiap akun, sesuai permintaan pengguna.** Interaction: Tidak ada perubahan, semua filter dan tombol analisis AI berfungsi seperti sebelumnya. Justification: Memisahkan logika input dari logika pelaporan membuat sistem lebih kuat dan mudah dikelola. Library: Vanilla JS, Chart.js, Gemini API.
+-   **CONFIRMATION: NO SVG graphics used. NO Mermaid JS used.**
+-->
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Aplikasi Interaktif - Jurnal Umum Akuntansi</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.23/jspdf.plugin.autotable.min.js"></script>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
+    />
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <div id="app" class="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
+      <header class="mb-8 text-center">
+        <h1 class="text-3xl font-bold text-gray-900">
+          Jurnal Umum Akuntansi Interaktif
+        </h1>
+        <p class="text-gray-600 mt-2">
+          Diperkuat dengan ✨ Analisis AI dari Gemini untuk wawasan keuangan
+          yang lebih baik.
+        </p>
+      </header>
+
+      <div class="mb-6 border-b border-gray-200">
+        <nav class="flex flex-wrap -mb-px" aria-label="Tabs">
+          <button
+            onclick="app.changeTab('jurnal')"
+            class="tab-button flex-grow sm:flex-grow-0 text-center border-b-2 font-medium text-sm px-4 py-3 text-gray-500 hover:text-gray-700 hover:border-gray-300 whitespace-nowrap"
+            data-tab="jurnal"
+          >
+            <i class="fas fa-book mr-2"></i>Input Transaksi
+          </button>
+          <button
+            onclick="app.changeTab('bukuBesar')"
+            class="tab-button flex-grow sm:flex-grow-0 text-center border-b-2 font-medium text-sm px-4 py-3 text-gray-500 hover:text-gray-700 hover:border-gray-300 whitespace-nowrap"
+            data-tab="bukuBesar"
+          >
+            <i class="fas fa-archive mr-2"></i>Buku Besar
+          </button>
+          <button
+            onclick="app.changeTab('labaRugi')"
+            class="tab-button flex-grow sm:flex-grow-0 text-center border-b-2 font-medium text-sm px-4 py-3 text-gray-500 hover:text-gray-700 hover:border-gray-300 whitespace-nowrap"
+            data-tab="labaRugi"
+          >
+            <i class="fas fa-chart-pie mr-2"></i>Laporan Laba Rugi
+          </button>
+          <button
+            onclick="app.changeTab('pengaturan')"
+            class="tab-button flex-grow sm:flex-grow-0 text-center border-b-2 font-medium text-sm px-4 py-3 text-gray-500 hover:text-gray-700 hover:border-gray-300 whitespace-nowrap"
+            data-tab="pengaturan"
+          >
+            <i class="fas fa-cog mr-2"></i>Pengaturan
+          </button>
+        </nav>
+      </div>
+
+      <main id="main-content">
+        <!-- Konten Tab akan dirender di sini oleh JavaScript -->
+        <div id="jurnal-tab" class="tab-content">...</div>
+        <div id="bukuBesar-tab" class="tab-content hidden">...</div>
+        <div id="labaRugi-tab" class="tab-content hidden">...</div>
+        <div id="pengaturan-tab" class="tab-content hidden">...</div>
+      </main>
+    </div>
+
+    <div id="modal" class="modal-backdrop hidden">
+      <div class="modal-content">
+        <h3 id="modal-title" class="text-lg font-semibold mb-4"></h3>
+        <div id="modal-body"></div>
+        <div id="modal-actions" class="mt-6 text-right space-x-2"></div>
+      </div>
+    </div>
+
+    <!-- Canvas tersembunyi untuk generate chart PDF -->
+    <canvas
+      id="pdf-chart"
+      width="800"
+      height="400"
+      style="display: none"
+    ></canvas>
+    <canvas id="pdf-pie-chart" width="400" height="400" style="display: none">
+    </canvas>
+
+    <script src="js/script.js"></script>
+  </body>
+</html>
